@@ -1,0 +1,7 @@
+.build/
+build/
+*.part
+*.ytdl
+*.temp
+*.tmp
+.DS_Store

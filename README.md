@@ -1,12 +1,14 @@
-# Easy Video Downloader for Windows
+# Easy Video Downloader
 
-Easy Video Downloader is a simple Windows app for [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/). It downloads online videos without any commands to learn or type.
+Easy Video Downloader is a simple app for [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/), with a native SwiftUI app for macOS and a PowerShell app for Windows. It downloads online videos without any commands to learn or type.
 
-Paste a video link, pick a quality, and select **Download**. The app installs the tools it needs, keeps them up to date, and uses FFmpeg to combine separate video and audio when necessary. A terminal version is included too.
+Paste a video link, pick a quality, and select **Download**. The app installs the tools it needs, keeps them up to date, and uses FFmpeg to combine separate video and audio when necessary. Windows includes both a window and a terminal version; macOS has a native window app.
 
 > Only download media that you have permission to save. You are responsible for following the website's terms and applicable law.
 
 ## Features
+
+> Feature scope: the list below describes the Windows app (window features are noted in the sections below; the terminal version is a subset). The macOS SwiftUI app currently focuses on single-video downloads, quality presets, exact formats and three proxy modes — see [macOS native app](#macos-native-app).
 
 - A normal window: paste a link, see the video, choose a quality, download
 - Simple choices such as **1080p MP4** and **Audio only (MP3)**, with exact formats for those who want them
@@ -36,7 +38,9 @@ Paste a video link, pick a quality, and select **Download**. The app installs th
 - Updates yt-dlp from inside the app with a single key
 - Requires no Python or Node.js installation and does not modify the Windows `PATH`
 
-## Requirements
+## Requirements (Windows)
+
+For macOS requirements and setup, see [macOS native app](#macos-native-app).
 
 - Windows 10 or Windows 11, 64-bit
 - Windows PowerShell 5.1 or newer
@@ -65,6 +69,8 @@ Do not run the launcher from inside the ZIP preview. Extract all files first so 
 git clone https://github.com/chester713/easy-video-downloader-windows.git
 cd easy-video-downloader-windows
 ```
+
+Note: the repository URL above is the current upstream address. If the maintainer renames the GitHub repository to `easy-video-downloader`, GitHub redirects the old URL automatically.
 
 Then double-click **Start Easy Video Downloader.cmd**, or start the terminal version from PowerShell:
 
@@ -151,6 +157,114 @@ Once a day, when it starts, the app checks for new versions of its tools and ins
 If a new version of Deno or FFmpeg does not start, the old one is put back. Updates also apply to your own copies of yt-dlp and Deno if the app uses them. A different FFmpeg build, such as a full or nightly one, is left unchanged, and so are tools installed with Scoop, WinGet or Chocolatey.
 
 The app itself is not updated automatically; see [Update this project](#update-this-project).
+
+## macOS native app
+
+The macOS version is a native SwiftUI app written in Swift. It calls `yt-dlp`, `FFmpeg` and `Deno` directly and does not require PowerShell, Python or Node.js. Its interface is currently in Simplified Chinese.
+
+### Requirements (macOS)
+
+- macOS 13 (Ventura) or newer, on either Apple Silicon or Intel Macs (the script produces a universal `x86_64 + arm64` binary by default)
+- **Full Xcode** (free from the App Store) to build from source. Xcode Command Line Tools **alone is not enough**: CLT does not ship the SwiftUI macro plugins (`SwiftUIMacros`) needed by `@State`. `build-app.sh` checks this before building and stops with instructions if a macro plugin is missing.
+- A **paid Apple Developer account is NOT required**: local builds are ad-hoc signed and run on the Mac that built them. An internet connection is needed on first run so the app can fetch any missing tools.
+
+Before building, make sure the toolchain points to full Xcode (adjust the path if Xcode is installed under another name, e.g. `/Volumes/.../Xcode.app` or `Xcode-27.app`):
+
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept
+```
+
+If you do not want to change the system-wide `xcode-select`, prefix build commands with `DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer`.
+
+### Build and open on macOS
+
+```bash
+cd macos
+./scripts/build-app.sh release
+open "build/Easy Video Downloader.app"
+```
+
+By default the script builds a universal binary with both `arm64` and `x86_64` slices and verifies both with `lipo`. Set `EVD_ARCHES=native` to build only for the current Mac's architecture. Set `EVD_APP_OUTPUT_PATH=/path/to/App.app` to write the bundle somewhere other than `macos/build/`.
+
+To install it into Applications so it appears in Launchpad (quit the app first if it is already running):
+
+```bash
+rm -rf "/Applications/Easy Video Downloader.app"
+ditto "build/Easy Video Downloader.app" "/Applications/Easy Video Downloader.app"
+open "/Applications/Easy Video Downloader.app"
+```
+
+### Gatekeeper, signing, and moving a build to another Mac
+
+There is no Developer ID signature or Apple notarization on builds made without a paid developer account:
+
+- **Recommended — build on each Mac that will run it.** A locally built `.app` has no `com.apple.quarantine` attribute and opens directly from `/Applications` and Launchpad. Each Mac needs full Xcode, but no paid developer account and no Gatekeeper workaround.
+- **Copying a prebuilt `.app` to another Mac (AirDrop, download, USB drive).** Files transferred from another Mac or the internet carry quarantine, and Gatekeeper rejects ad-hoc signed apps (`spctl` reports `rejected`; macOS may report the app is damaged or cannot be opened). For a copy you built yourself or otherwise trust, remove quarantine after placing it in `/Applications`:
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Easy Video Downloader.app"
+  open "/Applications/Easy Video Downloader.app"
+  ```
+
+  Alternatively, on macOS 15 or newer try **System Settings → Privacy & Security → Open Anyway** after the first blocked launch. Only bypass Gatekeeper for builds whose source you trust. Prebuilt ad-hoc archives are not published by this repository; building from source is the supported distribution path.
+
+### How macOS tool setup and updates work
+
+On launch the app looks for `yt-dlp`, `ffmpeg`/`ffprobe` and `deno` in its own tools folder and in standard locations such as `/opt/homebrew/bin`, `/usr/local/bin` and `PATH`. Saved paths are checked on startup.
+
+Tools installed by the app live in `~/Library/Application Support/EasyVideoDownloader/tools`:
+
+- `yt-dlp_macos` (universal `x86_64` + `arm64`) from the official `yt-dlp` release, checked against `SHA2-256SUMS`.
+- Deno for the Mac's CPU architecture (`aarch64-apple-darwin` or `x86_64-apple-darwin`), checked against its published `.sha256sum`.
+- Only if no usable FFmpeg pair is found: low-dependency static `ffmpeg` and `ffprobe` (`.gz` archives) from [`eugeneware/ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static/releases), checked against the SHA-256 digests published by GitHub Releases (with pinned, verified hashes as a fallback if the GitHub API is rate-limited). These builds require only macOS 12.0 on Apple Silicon and 10.13 on Intel, and are verified to include the `libmp3lame` MP3 encoder before installation.
+
+FFmpeg is treated as a pair with `ffprobe`: an existing installation counts as ready only when `ffmpeg` runs with `libmp3lame` **and** a working `ffprobe` sits in the same folder (the folder passed to `yt-dlp --ffmpeg-location`). If an external FFmpeg is incomplete, lacks `libmp3lame`, or its `ffprobe` lives elsewhere, the app falls back to its own pair in `tools/` and leaves external files untouched.
+
+Every downloaded binary passes its SHA-256 check and smoke tests before replacing anything. Replacements are copied and verified under a temporary staging name **inside the destination folder**, then moved into place with an atomic `rename`, with a temporary `.old` copy of the previous file. Each `.old` backup itself is first written to a hidden `.old.tmp-<UUID>` sibling file and **atomically `rename`d into `.old`**, so a crash mid-backup can never leave a partial `.old` that recovery would restore over an intact target; leftover `.old.tmp-*` files older than 10 minutes are cleaned at startup. A failed verification leaves the old binary untouched. FFmpeg and `ffprobe` swaps are guarded by a `.ffmpeg-pair-transaction` marker written before `.old` backups and removed **before** backup cleanup on commit: if a crash/power loss happens mid-swap, startup recovery sees the marker and restores both complete `.old` backups (or leaves intact original targets when their `.old` was never completed, or removes partial targets from a fresh install), so `ffmpeg` and `ffprobe` never end up at mixed versions. For single tools, startup recovery restores `.old` when the target is missing and removes stale `.old` backups. Updates never overwrite user-managed installations:
+
+- Only tools inside the app's own `tools` folder are auto-updated. Homebrew, MacPorts and manually installed tools are reused and skipped by updates.
+- Symlinks pointing outside the app tools folder are treated as external tools.
+- Updates run only when no download, metadata lookup or setup task is active. Check **自动更新工具** to control the daily check, or select **检查更新** at any time.
+
+### Using and configuring the macOS app
+
+1. Paste an `http://` or `https://` link and select **获取视频** (or press `⌘R`), or select **粘贴** to paste and look up in one step.
+2. Pick a quality preset or expand **选择精确格式（高级）** to choose an exact stream. A selected exact format overrides the dropdown; select **改用上方清晰度** to switch back.
+3. Choose the save folder (defaults to `~/Downloads`) and select **下载**.
+4. During a download, **取消** (or `⌘.`) stops the child-process tree and leaves `.part` files so downloading the same video again can continue where it stopped.
+5. When a download finishes, select **在 Finder 中显示** to reveal the file.
+
+**网络设置** (Network settings) offers three proxy modes:
+
+- **跟随系统代理（推荐）** (follow system proxy — default on new installs): resolves the macOS system proxy settings **for the target URL**, honoring fixed HTTP/HTTPS/SOCKS proxies, the system bypass/exceptions list, and PAC auto-configuration scripts. PAC scripts are fetched with an 8-second timeout and cached for 5 minutes (`file://` scripts read directly). PAC evaluation uses macOS CFNetwork with a **real 5-second caller timeout**: callers return at ~5s even if a PAC script loops (unlike task groups that wait for child tasks), and the blocking native `CFNetworkCopyProxiesForAutoConfigurationScript` call runs on **GCD worker threads (`DispatchQueue.global`) via `withCheckedContinuation`, never blocking Swift cooperative thread pool threads**, so cooperative-pool starvation cannot delay the timeout timer either. Identical in-flight evaluations are coalesced, native evaluations are bounded per script (each distinct PAC script has its own semaphore allowing 1 running native evaluation at a time, with a 0.5s grace for concurrent same-script lookups before falling back), so a permanently non-terminating PAC script occupies at most 1 GCD thread and never starves or blocks evaluation of other scripts (subsequent same-script lookups fall back while it is stuck, and cached fallbacks are kept for 30s); resolved routes are cached per URL for 60s and timeout/failure results for 30s, and unreachable/slow PAC falls back to fixed system proxies if any. Each lookup produces **one unified route per target URL**: when an HTTP(S) proxy is selected, `yt-dlp` receives `--proxy <url>` and subprocess env sets `http_proxy`/`https_proxy` (and `HTTP_PROXY`/`HTTPS_PROXY`) to that **same URL**, so yt-dlp's external FFmpeg downloader overwriting `http_proxy` with `--proxy` cannot make FFmpeg diverge. When the route for a URL is direct, `yt-dlp` gets `--proxy ""` and proxy env vars are cleared; when only SOCKS is resolved, `yt-dlp` uses `--proxy socks5://...` and `ALL_PROXY` without setting mismatched `http_proxy`. `URLSession` calls (tool downloads, update checks, thumbnails) use macOS system proxying directly (including PAC).
+- **手动指定代理** (manual proxy): uses the URL you enter (for example `http://127.0.0.1:8080` or `socks5://127.0.0.1:1080`; supports `http`, `https`, `socks5`, `socks5h`, `socks4`) for tool downloads, updates, thumbnails, and `yt-dlp` (`--proxy`), plus HTTP proxy environment variables for `FFmpeg` when an HTTP(S) proxy URL is given. Port must be `1–65535`; omitted port defaults to `8080` for HTTP(S) and `1080` for SOCKS schemes. If an invalid manual URL is present in `settings.json` (for example hand-edited or left from an older build), operations fail closed with an explicit proxy-configuration error (and low-level helpers point to unreachable `127.0.0.1:9`) instead of silently falling back to system proxy or direct. Use this when a proxy app listens on a local port without enabling the macOS system proxy. With a SOCKS-only proxy, `yt-dlp` uses SOCKS (`--proxy` and `ALL_PROXY`); FFmpeg itself does not support SOCKS proxies for direct stream pulls (such as some HLS streams), so prefer the proxy app's HTTP/mixed port if you need those.
+- **不使用代理（直连）** (direct connection): bypasses both macOS system proxies and shell proxy environment variables (`--proxy ""`, `connectionProxyDictionary = [:]` and `NO_PROXY=*`).
+
+Settings are stored in `~/Library/Application Support/EasyVideoDownloader/settings.json` and `gui-settings.json`. Set `EASY_VIDEO_DOWNLOADER_HOME` to override the storage folder (useful for isolated testing).
+
+macOS limitations:
+
+- Browser-cookie/account sign-in workflows (such as the Windows app's Bilibili sign-in or Firefox/cookies-file sign-in) and DRM-protected media are not supported on macOS.
+- Live streams that are still running are declined with a notice. Playlist links show a notice and use only the first video.
+- Lookup, download and setup tasks share one activity slot at a time.
+
+### Developer checks on macOS
+
+```bash
+cd macos
+swift test
+```
+
+Offline `swift test` also runs the external-tool update-protection check against fake external binaries in a temp folder (no Homebrew or network needed). Opt-in integration tests provision their own tools in per-test isolated temporary folders (never read or modify your real `~/Library/Application Support/EasyVideoDownloader` settings or tools), and `testSystemProxyPropagatesToFFmpegPull` only skips when macOS system proxying is off on the host. In that test a clean-environment no-proxy FFmpeg pull is run as a logged negative control: on networks where direct internet is blocked it fails/times out while the `.system` proxy pull succeeds, while on open networks it may also exit 0.
+
+```bash
+# EVD_TEST_PROXY is optional; pass it on networks where GitHub release downloads need a proxy
+EVD_RUN_INTEGRATION=1 EVD_TEST_PROXY=http://127.0.0.1:7897 swift test --filter IntegrationTests
+
+# Offscreen SwiftUI rendering + ViewModel end-to-end check (writes PNGs into EVD_UI_SNAPSHOT_DIR)
+EVD_UI_SNAPSHOT_DIR=/tmp/evd-ui-snapshots EVD_TEST_PROXY=http://127.0.0.1:7897 swift test --filter UISnapshotTests
+```
 
 ## Terminal version: first-run setup
 
@@ -324,6 +438,7 @@ Automatic setup retrieves the executables over HTTPS from the sources listed abo
 | `EasyVideoDownloader.Engine.ps1` | Quality choices, downloads and tool updates used by the window |
 | `EasyVideoDownloader.Languages.json` | Translations used by the window |
 | `EasyVideoDownloader.ps1` | Terminal version, and the setup and yt-dlp functions both versions share |
+| `macos/` | Native SwiftUI macOS app (Swift Package), build scripts, icon and tests |
 | `README.md` | Installation and usage documentation |
 
 ## Developer check
@@ -350,6 +465,7 @@ This project is a wrapper around independently maintained software:
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp)
 - [FFmpeg](https://ffmpeg.org/)
 - [Gyan FFmpeg builds for Windows](https://www.gyan.dev/ffmpeg/builds/)
+- [eugeneware/ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) (macOS static FFmpeg/ffprobe fallback)
 - [Deno](https://github.com/denoland/deno)
 
 Those projects and downloaded binaries are governed by their respective licenses.
